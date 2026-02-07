@@ -1,0 +1,166 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 262.1 83.3% 57.8%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+    --radius: 12px;
+  }
+
+  * {
+    @apply border-border-subtle;
+  }
+
+  body {
+    @apply bg-background-app text-text-primary font-sans antialiased;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-background-glass backdrop-blur-md border border-border-distinct rounded-lg shadow-card;
+  }
+
+  .glass-card-heavy {
+    @apply bg-background-glass-heavy backdrop-blur-lg border border-border-distinct rounded-lg shadow-card;
+  }
+
+  .gradient-button {
+    background: linear-gradient(135deg, #7C3AED 0%, #F97316 100%);
+    @apply text-text-primary font-bold rounded-md h-12 px-6 transition-all duration-200;
+  }
+
+  .gradient-button:hover {
+    @apply opacity-90 scale-[1.02];
+  }
+
+  .gradient-button:disabled {
+    @apply opacity-50 cursor-not-allowed scale-100;
+  }
+
+  .gradient-text {
+    background: linear-gradient(135deg, #7C3AED 0%, #F97316 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .trust-badge {
+    @apply bg-accent-teal-bg text-accent-teal-light text-xs font-medium px-2 py-1 rounded-full inline-flex items-center gap-1;
+  }
+
+  .input-glass {
+    @apply bg-background-input backdrop-blur-sm border border-border-distinct rounded-md px-4 py-3 text-text-primary placeholder-text-tertiary focus:outline-none focus:border-border-focus transition-colors;
+  }
+
+  .bottom-nav {
+    @apply fixed bottom-0 left-0 right-0 bg-background-glass-heavy backdrop-blur-lg border-t border-border-subtle;
+  }
+
+  .nav-item {
+    @apply flex flex-col items-center justify-center py-2 px-4 text-text-secondary transition-colors;
+  }
+
+  .nav-item.active {
+    @apply text-text-primary;
+  }
+
+  /* Gradient orb backgrounds */
+  .orb-purple {
+    @apply absolute rounded-full blur-3xl opacity-30 pointer-events-none;
+    background: radial-gradient(circle, #7C3AED 0%, transparent 70%);
+  }
+
+  .orb-orange {
+    @apply absolute rounded-full blur-3xl opacity-30 pointer-events-none;
+    background: radial-gradient(circle, #F97316 0%, transparent 70%);
+  }
+
+  .orb-blue {
+    @apply absolute rounded-full blur-3xl opacity-30 pointer-events-none;
+    background: radial-gradient(circle, #3B82F6 0%, transparent 70%);
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border-distinct rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-text-tertiary;
+  }
+
+  /* Hide scrollbar but keep functionality */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Shimmer effect for loading states */
+  .shimmer {
+    @apply relative overflow-hidden;
+  }
+
+  .shimmer::after {
+    content: '';
+    @apply absolute inset-0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.1),
+      transparent
+    );
+    animation: shimmer 2s infinite;
+  }
+
+  @keyframes shimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 16px);
+  }
+
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 16px);
+  }
+}
