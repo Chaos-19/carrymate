@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase, Trip, Booking, Profile } from "../lib/supabase";
+import { useNotifications } from "../hooks/useNotifications";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
 import { ModeToggle } from "../components/ModeToggle";
@@ -29,6 +30,7 @@ interface TripWithTraveler extends Trip {
 export function HomePage() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
+  const { unreadCount } = useNotifications();
   const [mode, setMode] = useState<"sender" | "traveler">("sender");
   const [recentTrips, setRecentTrips] = useState<TripWithTraveler[]>([]);
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
@@ -126,8 +128,16 @@ export function HomePage() {
         </div>
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-bold gradient-text">CarryMate</h2>
-          <button className="w-10 h-10 rounded-full bg-background-glass flex items-center justify-center hover:bg-background-glass-heavy transition-colors relative">
+          <button
+            onClick={() => navigate('/notifications')}
+            className="w-10 h-10 rounded-full bg-background-glass flex items-center justify-center hover:bg-background-glass-heavy transition-colors relative"
+          >
             <Bell className="w-5 h-5 text-text-secondary" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] rounded-full bg-accent-purple text-white text-[10px] font-bold flex items-center justify-center px-1 shadow-glow-purple">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
         </div>
       </header>

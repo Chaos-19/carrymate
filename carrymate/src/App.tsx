@@ -18,6 +18,7 @@ import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { BookingRequestPage } from './pages/BookingRequestPage';
 import { MyTripsPage } from './pages/MyTripsPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -157,6 +158,16 @@ function App() {
             <ProtectedRoute>
               <AppLayout>
                 <MyBookingsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <NotificationsPage />
               </AppLayout>
             </ProtectedRoute>
           }

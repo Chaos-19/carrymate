@@ -1,14 +1,17 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Home, Search, Plus, MessageCircle, User } from "lucide-react";
+import { Home, Search, Plus, MessageCircle, User, Bell } from "lucide-react";
+import { useNotifications } from "../hooks/useNotifications";
 
 export function BottomNav() {
   const location = useLocation();
+  const { unreadCount } = useNotifications();
 
   const navItems = [
     { path: "/", icon: Home, label: "Home" },
     { path: "/search", icon: Search, label: "Search" },
     { path: "/post", icon: Plus, label: "Post" },
     { path: "/chat", icon: MessageCircle, label: "Chat" },
+    { path: "/notifications", icon: Bell, label: "Alerts" },
     { path: "/profile", icon: User, label: "Profile" },
   ];
 
@@ -29,20 +32,27 @@ export function BottomNav() {
                 </div>
               ) : (
                 <>
-                  <Icon
-                    className={`w-6 h-6 ${
-                      isActive
-                        ? "stroke-accent-purple"
-                        : "stroke-text-secondary"
-                    }`}
-                    style={
-                      isActive
-                        ? {
-                            stroke: "url(#nav-gradient)",
-                          }
-                        : undefined
-                    }
-                  />
+                  <div className="relative">
+                    <Icon
+                      className={`w-6 h-6 ${
+                        isActive
+                          ? "stroke-accent-purple"
+                          : "stroke-text-secondary"
+                      }`}
+                      style={
+                        isActive
+                          ? {
+                              stroke: "url(#nav-gradient)",
+                            }
+                          : undefined
+                      }
+                    />
+                    {path === "/notifications" && unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] rounded-full bg-accent-purple text-white text-[8px] font-bold flex items-center justify-center px-0.5">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xs mt-1">{label}</span>
                 </>
               )}

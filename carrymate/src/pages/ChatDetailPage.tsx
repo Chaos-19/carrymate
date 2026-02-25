@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Send, Plane, CheckCircle, X, Star } from "lucide-react";
+import { Send, Plane, CheckCircle, X, Star, AlertTriangle } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import {
   supabase,
@@ -11,6 +11,7 @@ import {
   MessageInsert,
   ReviewInsert,
 } from "../lib/supabase";
+import { createNotification } from "../hooks/useNotifications";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -32,6 +33,7 @@ export function ChatDetailPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
@@ -64,7 +66,8 @@ export function ChatDetailPage() {
         .maybeSingle();
 
       if (bookingError || !bookingData) {
-        navigate("/chat");
+        setError("Booking not found");
+        setLoading(false);
         return;
       }
 
@@ -73,7 +76,8 @@ export function ChatDetailPage() {
         bookingData.sender_id !== user.id &&
         bookingData.traveler_id !== user.id
       ) {
-        navigate("/chat");
+        setError("You do not have permission to view this booking");
+        setLoading(false);
         return;
       }
 
@@ -187,6 +191,17 @@ export function ChatDetailPage() {
       const { error } = await supabase.from("messages").insert(messageData);
       if (error) throw error;
       setNewMessage("");
+
+      // Notify the other user about the new message
+      await createNotification({
+        user_id: otherUser.id,
+        type: 'new_message',
+        title: 'New Message',
+        body: newMessage.trim().length > 80
+          ? newMessage.trim().substring(0, 80) + '...'
+          : newMessage.trim(),
+        data: { booking_id: booking.id },
+      });
     } catch (error) {
       console.error("Error sending message:", error);
     } finally {
@@ -233,6 +248,29 @@ export function ChatDetailPage() {
         receiver_id: otherUser!.id,
         content: `[System] ${actionMessages[action]}`,
       });
+
+      // Send notification to the other user
+      const notificationTitles: Record<string, string> = {
+        accept: 'Booking Accepted',
+        reject: 'Booking Declined',
+        complete: 'Delivery Completed',
+        cancel: 'Booking Cancelled',
+      };
+
+      const notificationBodies: Record<string, string> = {
+        accept: `Your booking request has been accepted! You can now coordinate delivery details.`,
+        reject: `Your booking request has been declined.`,
+        complete: `The delivery has been marked as completed. Don't forget to leave a review!`,
+        cancel: `A booking has been cancelled.`,
+      };
+
+      await createNotification({
+        user_id: otherUser!.id,
+        type: `booking_${statusMap[action]}` as any,
+        title: notificationTitles[action],
+        body: notificationBodies[action],
+        data: { booking_id: booking.id, trip_id: trip?.id },
+      });
     } catch (error) {
       console.error("Error updating booking:", error);
     }
@@ -271,6 +309,15 @@ export function ChatDetailPage() {
 
       setHasReviewed(true);
       setShowReviewModal(false);
+
+      // Notify the reviewee about the review
+      await createNotification({
+        user_id: otherUser.id,
+        type: 'review_received',
+        title: 'New Review Received',
+        body: `You received a ${reviewRating}-star review${reviewComment.trim() ? ': "' + reviewComment.trim().substring(0, 50) + '..."' : '.'}`,
+        data: { booking_id: booking.id },
+      });
     } catch (error) {
       console.error("Error submitting review:", error);
     } finally {
@@ -284,8 +331,26 @@ export function ChatDetailPage() {
     return <LoadingScreen />;
   }
 
-  if (!booking || !trip || !otherUser) {
-    return null;
+  if (error || !booking || !trip || !otherUser) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header title="Chat" showBack />
+        <div className="flex-1 flex flex-col items-center justify-center p-4">
+          <div className="w-16 h-16 rounded-full bg-red-500/20 flex items-center justify-center mb-4">
+            <AlertTriangle className="w-8 h-8 text-red-400" />
+          </div>
+          <h2 className="text-xl font-semibold text-text-primary mb-2">
+            {error || "Something went wrong"}
+          </h2>
+          <p className="text-text-secondary text-center mb-6 max-w-xs">
+            We couldn't load the chat details. The booking might have been cancelled or deleted.
+          </p>
+          <GradientButton onClick={() => navigate("/chat")} variant="secondary">
+            Go Back
+          </GradientButton>
+        </div>
+      </div>
+    );
   }
 
   return (

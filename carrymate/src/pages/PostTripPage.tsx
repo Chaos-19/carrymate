@@ -10,6 +10,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase, TripInsert } from "../lib/supabase";
+import {
+  validateAirportCode,
+  validateFutureDate,
+  validateDateRange,
+  validatePositiveNumber,
+} from "../lib/validation";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -44,31 +50,59 @@ export function PostTripPage() {
   };
 
   const validateForm = () => {
-    if (!formData.originCity || !formData.originCode) {
-      setError("Please enter origin city and code");
+    if (!formData.originCity.trim()) {
+      setError("Please enter an origin city");
       return false;
     }
-    if (!formData.destinationCity || !formData.destinationCode) {
-      setError("Please enter destination city and code");
+    const originCodeErr = validateAirportCode(formData.originCode);
+    if (originCodeErr) {
+      setError(`Origin code: ${originCodeErr}`);
       return false;
     }
-    if (!formData.departureDate || !formData.arrivalDate) {
-      setError("Please select departure and arrival dates");
+    if (!formData.destinationCity.trim()) {
+      setError("Please enter a destination city");
       return false;
     }
-    if (new Date(formData.departureDate) > new Date(formData.arrivalDate)) {
-      setError("Arrival date must be after departure date");
+    const destCodeErr = validateAirportCode(formData.destinationCode);
+    if (destCodeErr) {
+      setError(`Destination code: ${destCodeErr}`);
       return false;
     }
-    if (
-      !formData.availableWeight ||
-      parseFloat(formData.availableWeight) <= 0
-    ) {
-      setError("Please enter available weight");
+    if (formData.originCode.toUpperCase() === formData.destinationCode.toUpperCase()) {
+      setError("Origin and destination cannot be the same");
       return false;
     }
-    if (!formData.pricePerKg || parseFloat(formData.pricePerKg) <= 0) {
-      setError("Please enter price per kg");
+    const depDateErr = validateFutureDate(formData.departureDate, 'Departure date');
+    if (depDateErr) {
+      setError(depDateErr);
+      return false;
+    }
+    const arrDateErr = validateFutureDate(formData.arrivalDate, 'Arrival date');
+    if (arrDateErr) {
+      setError(arrDateErr);
+      return false;
+    }
+    const dateRangeErr = validateDateRange(formData.departureDate, formData.arrivalDate);
+    if (dateRangeErr) {
+      setError(dateRangeErr);
+      return false;
+    }
+    const weightErr = validatePositiveNumber(formData.availableWeight, 'Available weight', {
+      min: 1,
+      max: 50,
+      maxDecimals: 1,
+    });
+    if (weightErr) {
+      setError(weightErr);
+      return false;
+    }
+    const priceErr = validatePositiveNumber(formData.pricePerKg, 'Price per kg', {
+      min: 0.5,
+      max: 500,
+      maxDecimals: 2,
+    });
+    if (priceErr) {
+      setError(priceErr);
       return false;
     }
     return true;

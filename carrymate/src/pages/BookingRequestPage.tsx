@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Package, DollarSign, Weight, CheckCircle, Plane } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase, Trip, Profile, BookingInsert } from "../lib/supabase";
+import { validatePositiveNumber } from "../lib/validation";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -125,13 +126,25 @@ export function BookingRequestPage() {
 
     if (!user || !trip) return;
 
-    const weight = parseFloat(formData.weight);
-    if (!weight || weight <= 0) {
-      const message = "Please enter a valid weight";
+    // Self-booking prevention
+    if (user.id === trip.traveler_id) {
+      const message = "You cannot book your own trip";
       setError(message);
       showToast(message, "error");
       return;
     }
+
+    const weightErr = validatePositiveNumber(formData.weight, 'Weight', {
+      min: 0.5,
+      max: trip.available_weight,
+      maxDecimals: 1,
+    });
+    if (weightErr) {
+      setError(weightErr);
+      showToast(weightErr, "error");
+      return;
+    }
+    const weight = parseFloat(formData.weight);
     const maxWeight = remainingWeight ?? trip.available_weight;
     if (maxWeight <= 0) {
       const message = "No remaining weight is available for this trip";
@@ -162,14 +175,14 @@ export function BookingRequestPage() {
       const { data: newBooking, error: bookingError } = await supabase
         .from("bookings")
         .insert(bookingData)
-        .select()
-        .maybeSingle();
+        .select("id, trip_id, sender_id, traveler_id, weight_requested")
+        .single();
 
       if (bookingError) throw bookingError;
 
       // Send initial message
       if (newBooking) {
-        await supabase.from("messages").insert({
+        const { error: messageError } = await supabase.from("messages").insert({
           booking_id: newBooking.id,
           sender_id: user.id,
           receiver_id: trip.traveler_id,
@@ -177,6 +190,12 @@ export function BookingRequestPage() {
             formData.description ? ` Item: ${formData.description}` : ""
           }`,
         });
+
+        if (messageError) {
+          console.error("Error sending initial message:", messageError);
+        }
+
+        // Booking request notifications are created server-side by DB trigger.
       }
 
       setSuccess(true);
@@ -241,7 +260,7 @@ export function BookingRequestPage() {
             <div className="flex items-center gap-2">
               <Plane className="w-5 h-5 text-accent-teal" />
               <span className="font-semibold text-text-primary">
-                {trip.origin_code} → {trip.destination_code}
+                {trip.origin_code} to {trip.destination_code}
               </span>
             </div>
             <span className="text-sm text-text-secondary">
@@ -357,3 +376,4 @@ export function BookingRequestPage() {
     </div>
   );
 }
+

@@ -10,9 +10,11 @@ import {
   Shield,
   Clock,
   MapPin,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase, Trip, Profile, Review } from '../lib/supabase';
+import { isTripExpired } from '../lib/validation';
 import { Header } from '../components/Header';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
@@ -118,13 +120,28 @@ export function TripDetailsPage() {
   };
 
   const isOwnTrip = user?.id === trip?.traveler_id;
+  const expired = trip ? isTripExpired(trip.departure_date) : false;
 
   if (loading) {
     return <LoadingScreen />;
   }
 
   if (!trip) {
-    return null;
+    return (
+      <div className="min-h-screen pb-24">
+        <Header title="Trip Details" showBack />
+        <div className="p-4 flex flex-col items-center justify-center min-h-[60vh]">
+          <AlertTriangle className="w-12 h-12 text-text-tertiary mb-4" />
+          <h2 className="text-lg font-semibold text-text-primary mb-2">Trip Not Found</h2>
+          <p className="text-text-secondary text-center mb-4">
+            This trip may have been removed or the link is invalid.
+          </p>
+          <GradientButton onClick={() => navigate('/search')} variant="secondary">
+            Browse Trips
+          </GradientButton>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -135,6 +152,11 @@ export function TripDetailsPage() {
         {/* Route Card */}
         <GlassCard heavy className="p-6">
           <div className="flex items-center justify-between mb-6">
+            {expired && (
+              <span className="absolute top-4 right-4 px-2 py-1 text-xs font-semibold rounded-full bg-red-500/20 text-red-400 border border-red-500/30">
+                Expired
+              </span>
+            )}
             <div className="text-center">
               <p className="text-2xl font-bold text-text-primary">{trip.origin_code}</p>
               <p className="text-sm text-text-secondary">{trip.origin_city}</p>
@@ -282,7 +304,11 @@ export function TripDetailsPage() {
       {!isOwnTrip && (
         <div className="fixed bottom-20 left-0 right-0 p-4 bg-gradient-to-t from-background-app to-transparent">
           <div className="max-w-md mx-auto">
-            {hasExistingBooking ? (
+            {expired ? (
+              <GradientButton variant="secondary" fullWidth disabled>
+                Trip Expired
+              </GradientButton>
+            ) : hasExistingBooking ? (
               <GradientButton variant="secondary" fullWidth disabled>
                 Request Already Sent
               </GradientButton>

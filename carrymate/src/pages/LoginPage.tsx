@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import { friendlyAuthError } from '../lib/validation';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
 import { Input } from '../components/Input';
@@ -13,6 +15,8 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   const { signIn } = useAuth();
   const navigate = useNavigate();
 
@@ -24,10 +28,33 @@ export function LoginPage() {
     const { error } = await signIn(email, password);
 
     if (error) {
-      setError(error.message);
+      setError(friendlyAuthError(error.message));
       setLoading(false);
     } else {
       navigate('/');
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setError('Please enter your email address first.');
+      return;
+    }
+    setResetLoading(true);
+    setError('');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      });
+      if (error) {
+        setError(friendlyAuthError(error.message));
+      } else {
+        setResetSent(true);
+      }
+    } catch {
+      setError('Something went wrong. Please try again.');
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -81,12 +108,29 @@ export function LoginPage() {
               </div>
             )}
 
+            {resetSent && (
+              <div className="p-3 rounded-md bg-accent-teal/20 border border-accent-teal/30">
+                <p className="text-sm text-accent-teal-light">
+                  Password reset link sent! Check your email.
+                </p>
+              </div>
+            )}
+
             <GradientButton type="submit" fullWidth loading={loading}>
               Sign In
             </GradientButton>
+
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={resetLoading}
+              className="w-full text-sm text-text-secondary hover:text-accent-teal-light transition-colors disabled:opacity-50"
+            >
+              {resetLoading ? 'Sending...' : 'Forgot your password?'}
+            </button>
           </form>
 
-          <div className="mt-6 text-center">
+          <div className="mt-4 text-center">
             <p className="text-sm text-text-secondary">
               Don't have an account?{' '}
               <Link to="/signup" className="text-accent-teal-light hover:underline">

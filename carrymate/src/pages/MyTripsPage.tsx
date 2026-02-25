@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Briefcase, Edit2, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase, Trip, Booking } from '../lib/supabase';
+import { createNotification } from '../hooks/useNotifications';
 import { Header } from '../components/Header';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
@@ -83,6 +84,8 @@ export function MyTripsPage() {
   };
 
   const handleCancel = async (tripId: string) => {
+    if (!confirm('Are you sure you want to cancel this trip?')) return;
+
     try {
       const { error } = await supabase
         .from('trips')
@@ -90,6 +93,24 @@ export function MyTripsPage() {
         .eq('id', tripId);
 
       if (error) throw error;
+
+      // Notify users with active bookings
+      const trip = trips.find(t => t.id === tripId);
+      if (trip) {
+        const activeBookings = trip.bookings.filter(
+          b => b.status === 'pending' || b.status === 'accepted'
+        );
+
+        for (const booking of activeBookings) {
+          await createNotification({
+            user_id: booking.sender_id,
+            type: 'booking_cancelled',
+            title: 'Trip Cancelled',
+            body: `The trip from ${trip.origin_code} to ${trip.destination_code} has been cancelled by the traveler.`,
+            data: { trip_id: trip.id, booking_id: booking.id },
+          });
+        }
+      }
 
       setTrips(trips.map(t => t.id === tripId ? { ...t, status: 'cancelled' } : t));
     } catch (error) {
