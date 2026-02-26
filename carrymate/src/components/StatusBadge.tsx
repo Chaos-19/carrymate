@@ -2,10 +2,14 @@ import { Shield, CheckCircle, Star, Award } from "lucide-react";
 
 interface StatusBadgeProps {
   type:
+    | "active"
     | "verified"
     | "matched"
+    | "accepted"
+    | "rejected"
     | "pending"
     | "completed"
+    | "expired"
     | "cancelled"
     | "trusted"
     | "rating";
@@ -15,6 +19,12 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ type, value, size = "sm" }: StatusBadgeProps) {
   const configs = {
+    active: {
+      icon: null,
+      text: "Active",
+      bgClass: "bg-blue-500/20",
+      textClass: "text-blue-300",
+    },
     verified: {
       icon: Shield,
       text: "Verified",
@@ -33,11 +43,29 @@ export function StatusBadge({ type, value, size = "sm" }: StatusBadgeProps) {
       bgClass: "bg-amber-500/20",
       textClass: "text-amber-400",
     },
+    accepted: {
+      icon: CheckCircle,
+      text: "Accepted",
+      bgClass: "bg-accent-teal-bg",
+      textClass: "text-accent-teal-light",
+    },
+    rejected: {
+      icon: null,
+      text: "Rejected",
+      bgClass: "bg-red-500/20",
+      textClass: "text-red-400",
+    },
     completed: {
       icon: CheckCircle,
       text: "Completed",
       bgClass: "bg-green-500/20",
       textClass: "text-green-400",
+    },
+    expired: {
+      icon: null,
+      text: "Expired",
+      bgClass: "bg-orange-500/20",
+      textClass: "text-orange-300",
     },
     cancelled: {
       icon: null,

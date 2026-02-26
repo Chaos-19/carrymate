@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Package, DollarSign, Weight, CheckCircle, Plane } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase, Trip, Profile, BookingInsert } from "../lib/supabase";
-import { validatePositiveNumber } from "../lib/validation";
+import { isTripExpired, validatePositiveNumber } from "../lib/validation";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -85,6 +85,11 @@ export function BookingRequestPage() {
         return;
       }
 
+      if (tripData.status !== "active" || isTripExpired(tripData.departure_date)) {
+        navigate(`/trip/${tripData.id}`);
+        return;
+      }
+
       setTrip(tripData);
 
       const { data: bookingWeights } = await supabase
@@ -134,6 +139,13 @@ export function BookingRequestPage() {
       return;
     }
 
+    if (trip.status !== "active" || isTripExpired(trip.departure_date)) {
+      const message = "This trip is no longer available for booking";
+      setError(message);
+      showToast(message, "error");
+      return;
+    }
+
     const weightErr = validatePositiveNumber(formData.weight, 'Weight', {
       min: 0.5,
       max: trip.available_weight,
@@ -162,6 +174,23 @@ export function BookingRequestPage() {
     setSubmitting(true);
 
     try {
+      const { data: existingBooking, error: existingBookingError } = await supabase
+        .from("bookings")
+        .select("id")
+        .eq("trip_id", trip.id)
+        .eq("sender_id", user.id)
+        .in("status", ["pending", "accepted"])
+        .maybeSingle();
+
+      if (existingBookingError) throw existingBookingError;
+      if (existingBooking) {
+        const message = "You already have an open booking request for this trip";
+        setError(message);
+        showToast(message, "error");
+        setSubmitting(false);
+        return;
+      }
+
       const bookingData: BookingInsert = {
         trip_id: trip.id,
         sender_id: user.id,
@@ -201,7 +230,11 @@ export function BookingRequestPage() {
       setSuccess(true);
     } catch (err: any) {
       console.error("Error creating booking:", err);
-      const message = err.message || "Failed to send request";
+      const message =
+        err?.message === "Requested weight exceeds remaining capacity." &&
+        err?.details
+          ? err.details
+          : err?.message || "Failed to send request";
       setError(message);
       showToast(message, "error");
     } finally {

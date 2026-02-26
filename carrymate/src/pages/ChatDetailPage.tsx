@@ -11,7 +11,6 @@ import {
   MessageInsert,
   ReviewInsert,
 } from "../lib/supabase";
-import { createNotification } from "../hooks/useNotifications";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -191,17 +190,6 @@ export function ChatDetailPage() {
       const { error } = await supabase.from("messages").insert(messageData);
       if (error) throw error;
       setNewMessage("");
-
-      // Notify the other user about the new message
-      await createNotification({
-        user_id: otherUser.id,
-        type: 'new_message',
-        title: 'New Message',
-        body: newMessage.trim().length > 80
-          ? newMessage.trim().substring(0, 80) + '...'
-          : newMessage.trim(),
-        data: { booking_id: booking.id },
-      });
     } catch (error) {
       console.error("Error sending message:", error);
     } finally {
@@ -249,28 +237,7 @@ export function ChatDetailPage() {
         content: `[System] ${actionMessages[action]}`,
       });
 
-      // Send notification to the other user
-      const notificationTitles: Record<string, string> = {
-        accept: 'Booking Accepted',
-        reject: 'Booking Declined',
-        complete: 'Delivery Completed',
-        cancel: 'Booking Cancelled',
-      };
-
-      const notificationBodies: Record<string, string> = {
-        accept: `Your booking request has been accepted! You can now coordinate delivery details.`,
-        reject: `Your booking request has been declined.`,
-        complete: `The delivery has been marked as completed. Don't forget to leave a review!`,
-        cancel: `A booking has been cancelled.`,
-      };
-
-      await createNotification({
-        user_id: otherUser!.id,
-        type: `booking_${statusMap[action]}` as any,
-        title: notificationTitles[action],
-        body: notificationBodies[action],
-        data: { booking_id: booking.id, trip_id: trip?.id },
-      });
+      // Booking status notifications are created server-side by DB trigger.
     } catch (error) {
       console.error("Error updating booking:", error);
     }
@@ -310,14 +277,7 @@ export function ChatDetailPage() {
       setHasReviewed(true);
       setShowReviewModal(false);
 
-      // Notify the reviewee about the review
-      await createNotification({
-        user_id: otherUser.id,
-        type: 'review_received',
-        title: 'New Review Received',
-        body: `You received a ${reviewRating}-star review${reviewComment.trim() ? ': "' + reviewComment.trim().substring(0, 50) + '..."' : '.'}`,
-        data: { booking_id: booking.id },
-      });
+      // Review notifications are created server-side by DB trigger.
     } catch (error) {
       console.error("Error submitting review:", error);
     } finally {
