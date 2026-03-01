@@ -13,8 +13,16 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase, Trip, Profile, Review } from '../lib/supabase';
+import { Trip, Profile, Review } from '../lib/supabase';
 import { isTripExpired } from '../lib/validation';
+import {
+  findOpenBookingForTripBySender,
+  getProfileById,
+  getReviewsForReviewee,
+  getTripById,
+  getTripRemainingWeight,
+  listProfilesByIds,
+} from '../lib/services';
 import { Header } from '../components/Header';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
@@ -46,11 +54,7 @@ export function TripDetailsPage() {
 
     try {
       // Fetch trip
-      const { data: tripData, error: tripError } = await supabase
-        .from('trips')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle();
+      const { data: tripData, error: tripError } = await getTripById(id);
 
       if (tripError) throw tripError;
       if (!tripData) {
@@ -60,10 +64,8 @@ export function TripDetailsPage() {
 
       setTrip(tripData);
 
-      const { data: remainingFromDb, error: remainingError } = await supabase.rpc(
-        'get_trip_remaining_weight',
-        { p_trip_id: tripData.id },
-      );
+      const { data: remainingFromDb, error: remainingError } =
+        await getTripRemainingWeight(tripData.id);
       if (remainingError) {
         console.error('Error fetching remaining weight:', remainingError);
         setRemainingWeight(tripData.available_weight);
@@ -74,28 +76,19 @@ export function TripDetailsPage() {
       }
 
       // Fetch traveler profile
-      const { data: travelerData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', tripData.traveler_id)
-        .maybeSingle();
+      const { data: travelerData } = await getProfileById(tripData.traveler_id);
 
       setTraveler(travelerData);
 
       // Fetch reviews for traveler
-      const { data: reviewsData } = await supabase
-        .from('reviews')
-        .select('*')
-        .eq('reviewee_id', tripData.traveler_id)
-        .order('created_at', { ascending: false })
-        .limit(5);
+      const { data: reviewsData } = await getReviewsForReviewee(
+        tripData.traveler_id,
+        5,
+      );
 
       if (reviewsData && reviewsData.length > 0) {
         const reviewerIds = [...new Set(reviewsData.map(r => r.reviewer_id))];
-        const { data: reviewers } = await supabase
-          .from('profiles')
-          .select('*')
-          .in('id', reviewerIds);
+        const { data: reviewers } = await listProfilesByIds(reviewerIds);
 
         const reviewsWithReviewers = reviewsData.map(review => ({
           ...review,
@@ -107,13 +100,10 @@ export function TripDetailsPage() {
 
       // Check for existing booking
       if (user) {
-        const { data: existingBooking } = await supabase
-          .from('bookings')
-          .select('id')
-          .eq('trip_id', id)
-          .eq('sender_id', user.id)
-          .in('status', ['pending', 'accepted'])
-          .maybeSingle();
+        const { data: existingBooking } = await findOpenBookingForTripBySender(
+          id,
+          user.id,
+        );
 
         setHasExistingBooking(!!existingBooking);
       }

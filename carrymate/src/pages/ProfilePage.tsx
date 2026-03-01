@@ -12,7 +12,7 @@ import {
   Edit2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
+import { updateProfile } from '../lib/services';
 import { Header } from '../components/Header';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
@@ -38,15 +38,11 @@ export function ProfilePage() {
     setSaving(true);
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          full_name: editForm.full_name,
-          phone: editForm.phone,
-          bio: editForm.bio,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id);
+      const { error } = await updateProfile(user.id, {
+        full_name: editForm.full_name,
+        phone: editForm.phone,
+        bio: editForm.bio,
+      });
 
       if (error) throw error;
 

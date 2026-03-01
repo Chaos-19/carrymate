@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { getCurrentSession } from '../lib/services';
 import { LoadingScreen } from '../components/LoadingScreen';
 
 export function AuthCallbackPage() {
@@ -8,7 +8,7 @@ export function AuthCallbackPage() {
 
   useEffect(() => {
     const handleCallback = async () => {
-      const { error } = await supabase.auth.getSession();
+      const { error } = await getCurrentSession();
       
       if (error) {
         console.error('Auth callback error:', error);

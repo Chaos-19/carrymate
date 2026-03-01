@@ -2,7 +2,15 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Package, MessageCircle, Plane, DollarSign } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase, Booking, Trip, Profile } from '../lib/supabase';
+import { Booking, Trip, Profile } from '../lib/supabase';
+import {
+  countReadMessagesForBookingReceiver,
+  getSenderBookings,
+  getTripsByIds,
+  listProfilesByIds,
+  sendMessage,
+  updateBookingStatus,
+} from '../lib/services';
 import { Header } from '../components/Header';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
@@ -54,28 +62,18 @@ export function MyBookingsPage() {
     setLoading(true);
 
     try {
-      const { data: bookingsData, error } = await supabase
-        .from('bookings')
-        .select('*')
-        .eq('sender_id', user.id)
-        .order('created_at', { ascending: false });
+      const { data: bookingsData, error } = await getSenderBookings(user.id);
 
       if (error) throw error;
 
       if (bookingsData && bookingsData.length > 0) {
         // Fetch trips
         const tripIds = [...new Set(bookingsData.map(b => b.trip_id))];
-        const { data: trips } = await supabase
-          .from('trips')
-          .select('*')
-          .in('id', tripIds);
+        const { data: trips } = await getTripsByIds(tripIds);
 
         // Fetch travelers
         const travelerIds = [...new Set(bookingsData.map(b => b.traveler_id))];
-        const { data: travelers } = await supabase
-          .from('profiles')
-          .select('*')
-          .in('id', travelerIds);
+        const { data: travelers } = await listProfilesByIds(travelerIds);
 
         const bookingsWithDetails = bookingsData.map(booking => ({
           ...booking,
@@ -103,12 +101,8 @@ export function MyBookingsPage() {
         return;
       }
 
-      const { count: readCount, error: readError } = await supabase
-        .from('messages')
-        .select('id', { count: 'exact', head: true })
-        .eq('booking_id', bookingId)
-        .eq('receiver_id', booking.traveler_id)
-        .eq('is_read', true);
+      const { count: readCount, error: readError } =
+        await countReadMessagesForBookingReceiver(bookingId, booking.traveler_id);
 
       if (readError) throw readError;
 
@@ -120,14 +114,11 @@ export function MyBookingsPage() {
         return;
       }
 
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'cancelled' })
-        .eq('id', bookingId);
+      const { error } = await updateBookingStatus(bookingId, 'cancelled');
 
       if (error) throw error;
 
-      await supabase.from('messages').insert({
+      await sendMessage({
         booking_id: bookingId,
         sender_id: booking.sender_id,
         receiver_id: booking.traveler_id,

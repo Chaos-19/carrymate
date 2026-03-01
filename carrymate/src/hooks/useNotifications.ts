@@ -1,6 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase, Notification, NotificationInsert } from '../lib/supabase';
+import { Notification, NotificationInsert } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import {
+    createNotificationRecord,
+    listPendingBookingRequestsForTraveler,
+    listSendersForNotificationFallback,
+    listNotificationsForUser,
+    listTripsForNotificationFallback,
+    markAllNotificationsRead,
+    markNotificationRead,
+    subscribeToUserNotifications,
+} from '../lib/services';
 
 export type NotificationType =
     | 'booking_request'
@@ -41,12 +51,7 @@ export function useNotifications(): UseNotificationsReturn {
         }
 
         try {
-            const { data, error } = await supabase
-                .from('notifications')
-                .select('*')
-                .eq('user_id', user.id)
-                .order('created_at', { ascending: false })
-                .limit(50);
+            const { data, error } = await listNotificationsForUser(user.id);
 
             let dbNotifications: Notification[] = [];
             if (error) {
@@ -65,13 +70,8 @@ export function useNotifications(): UseNotificationsReturn {
 
             // Fallback source for booking request notifications in case insert/realtime failed:
             // derive from pending booking requests where current user is traveler.
-            const { data: pendingBookings, error: pendingError } = await supabase
-                .from('bookings')
-                .select('id, trip_id, sender_id, weight_requested, created_at')
-                .eq('traveler_id', user.id)
-                .eq('status', 'pending')
-                .order('created_at', { ascending: false })
-                .limit(50);
+            const { data: pendingBookings, error: pendingError } =
+                await listPendingBookingRequestsForTraveler(user.id);
 
             if (pendingError) throw pendingError;
 
@@ -80,21 +80,19 @@ export function useNotifications(): UseNotificationsReturn {
                     (b) => !bookingIdsWithDbNotifications.has(b.id),
                 ) || [];
 
-            const tripIds = [...new Set(fallbackSource.map((b) => b.trip_id))];
-            const senderIds = [...new Set(fallbackSource.map((b) => b.sender_id))];
+            const tripIds = [
+                ...new Set(fallbackSource.map((b) => b.trip_id)),
+            ] as string[];
+            const senderIds = [
+                ...new Set(fallbackSource.map((b) => b.sender_id)),
+            ] as string[];
 
             const [{ data: trips }, { data: senders }] = await Promise.all([
                 tripIds.length
-                    ? supabase
-                          .from('trips')
-                          .select('id, origin_code, destination_code')
-                          .in('id', tripIds)
+                    ? listTripsForNotificationFallback(tripIds)
                     : Promise.resolve({ data: [] as any[] }),
                 senderIds.length
-                    ? supabase
-                          .from('profiles')
-                          .select('id, full_name')
-                          .in('id', senderIds)
+                    ? listSendersForNotificationFallback(senderIds)
                     : Promise.resolve({ data: [] as any[] }),
             ]);
 
@@ -173,41 +171,17 @@ export function useNotifications(): UseNotificationsReturn {
     useEffect(() => {
         if (!user) return;
 
-        const channel = supabase
-            .channel(`notifications-${user.id}`)
-            .on(
-                'postgres_changes',
-                {
-                    event: 'INSERT',
-                    schema: 'public',
-                    table: 'notifications',
-                    filter: `user_id=eq.${user.id}`,
-                },
-                (payload) => {
-                    const newNotification = payload.new as Notification;
-                    setNotifications((prev) => [newNotification, ...prev]);
-                },
-            )
-            .on(
-                'postgres_changes',
-                {
-                    event: 'UPDATE',
-                    schema: 'public',
-                    table: 'notifications',
-                    filter: `user_id=eq.${user.id}`,
-                },
-                (payload) => {
-                    const updated = payload.new as Notification;
-                    setNotifications((prev) =>
-                        prev.map((n) => (n.id === updated.id ? updated : n)),
-                    );
-                },
-            )
-            .subscribe();
-
-        return () => {
-            channel.unsubscribe();
-        };
+        return subscribeToUserNotifications(
+            user.id,
+            (newNotification) => {
+                setNotifications((prev) => [newNotification, ...prev]);
+            },
+            (updated) => {
+                setNotifications((prev) =>
+                    prev.map((n) => (n.id === updated.id ? updated : n)),
+                );
+            },
+        );
     }, [user]);
 
     const unreadCount = notifications.filter((n) => !n.is_read).length;
@@ -226,11 +200,7 @@ export function useNotifications(): UseNotificationsReturn {
             }
 
             try {
-                const { error } = await supabase
-                    .from('notifications')
-                    .update({ is_read: true })
-                    .eq('id', id)
-                    .eq('user_id', user.id);
+                const { error } = await markNotificationRead(id, user.id);
 
                 if (error) throw error;
 
@@ -255,11 +225,7 @@ export function useNotifications(): UseNotificationsReturn {
         );
 
         try {
-            const { error } = await supabase
-                .from('notifications')
-                .update({ is_read: true })
-                .eq('user_id', user.id)
-                .eq('is_read', false);
+            const { error } = await markAllNotificationsRead(user.id);
 
             if (error) throw error;
 
@@ -285,9 +251,7 @@ export async function createNotification(
     notification: Omit<NotificationInsert, 'id' | 'created_at' | 'is_read'>,
 ): Promise<boolean> {
     try {
-        const { error } = await supabase.from('notifications').insert({
-            ...notification,
-        });
+        const { error } = await createNotificationRecord(notification);
 
         if (error) {
             console.error('Error creating notification:', error);

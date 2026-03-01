@@ -2,7 +2,15 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase, Booking, Profile, Trip, Message } from '../lib/supabase';
+import { Booking, Profile, Trip, Message } from '../lib/supabase';
+import {
+  getBookingsForChatList,
+  getMessagesForBookingIds,
+  getTripsByIds,
+  getUnreadMessagesForBookingIds,
+  listProfilesByIds,
+  subscribeToMessages,
+} from '../lib/services';
 import { Header } from '../components/Header';
 import { GlassCard } from '../components/GlassCard';
 import { Avatar } from '../components/Avatar';
@@ -40,11 +48,9 @@ export function ChatListPage() {
     setLoading(true);
 
     try {
-      const { data: bookings, error: bookingsError } = await supabase
-        .from('bookings')
-        .select('*')
-        .or(`sender_id.eq.${user.id},traveler_id.eq.${user.id}`)
-        .order('updated_at', { ascending: false });
+      const { data: bookings, error: bookingsError } = await getBookingsForChatList(
+        user.id,
+      );
 
       if (bookingsError) throw bookingsError;
       if (!bookings || bookings.length === 0) {
@@ -67,19 +73,10 @@ export function ChatListPage() {
         { data: messages },
         { data: unreadMessages },
       ] = await Promise.all([
-        supabase.from('trips').select('*').in('id', tripIds),
-        supabase.from('profiles').select('*').in('id', otherUserIds),
-        supabase
-          .from('messages')
-          .select('*')
-          .in('booking_id', bookingIds)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('messages')
-          .select('booking_id')
-          .in('booking_id', bookingIds)
-          .eq('receiver_id', user.id)
-          .eq('is_read', false),
+        getTripsByIds(tripIds),
+        listProfilesByIds(otherUserIds),
+        getMessagesForBookingIds(bookingIds, false),
+        getUnreadMessagesForBookingIds(bookingIds, user.id),
       ]);
 
       const latestMessageByBooking = new Map<string, Message>();
@@ -126,24 +123,9 @@ export function ChatListPage() {
   const setupRealtimeSubscription = () => {
     if (!user) return () => {};
 
-    const subscription = supabase
-      .channel('messages')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-        },
-        () => {
-          fetchChats();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
+    return subscribeToMessages('messages', () => {
+      fetchChats();
+    });
   };
 
   const formatTime = (date: string) => {

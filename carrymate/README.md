@@ -1,5 +1,28 @@
 # React + TypeScript + Vite
 
+## Backend Provider Adapter
+
+The app now resolves data/auth through an adapter layer, so backend provider
+selection is centralized instead of hard-coded throughout the UI.
+
+Current providers:
+- `supabase` (default, fully implemented)
+- `custom` (scaffold placeholder for your own backend implementation)
+
+Environment flag:
+
+```bash
+VITE_BACKEND_PROVIDER=supabase
+```
+
+To add your own backend, implement:
+
+- `src/lib/backend/providers/customAdapter.ts`
+
+The existing `src/lib/supabase.ts` file is now a compatibility shim that
+exports the selected adapter client, so current pages stay functional while you
+migrate to provider-agnostic service modules over time.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

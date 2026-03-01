@@ -1,11 +1,18 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { User, Session } from '@supabase/supabase-js';
-import { supabase, Profile } from '../lib/supabase';
+import { Profile, AuthUser, AuthSession } from '../lib/supabase';
+import {
+  getCurrentAuthUser,
+  onAuthStateChange,
+  signInWithEmailPassword,
+  signOutCurrentUser,
+  signUpWithEmailPassword,
+} from '../lib/services';
+import { getProfileById } from '../lib/services/profileService';
 
 interface AuthContextType {
-  user: User | null;
+  user: AuthUser | null;
   profile: Profile | null;
-  session: Session | null;
+  session: AuthSession | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
@@ -16,17 +23,13 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchProfile = async (userId: string) => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
+    const { data, error } = await getProfileById(userId);
     
     if (!error && data) {
       setProfile(data);
@@ -43,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const loadUser = async () => {
       setLoading(true);
       try {
-        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        const { data: { user: currentUser } } = await getCurrentAuthUser();
         setUser(currentUser);
         if (currentUser) {
           await fetchProfile(currentUser.id);
@@ -55,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     loadUser();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+    const { data: { subscription } } = onAuthStateChange(
       (_event, session) => {
         setSession(session);
         setUser(session?.user || null);
@@ -71,24 +74,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await signInWithEmailPassword(email, password);
     return { error: error as Error | null };
   };
 
   const signUp = async (email: string, password: string, fullName: string) => {
-    const { error } = await supabase.auth.signUp({
+    const { error } = await signUpWithEmailPassword(
       email,
       password,
-      options: {
-        data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
+      fullName,
+      `${window.location.origin}/auth/callback`,
+    );
     return { error: error as Error | null };
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await signOutCurrentUser();
     setUser(null);
     setProfile(null);
     setSession(null);

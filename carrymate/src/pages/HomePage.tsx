@@ -10,8 +10,14 @@ import {
   Package,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { supabase, Trip, Booking, Profile } from "../lib/supabase";
+import { Trip, Booking, Profile } from "../lib/supabase";
 import { useNotifications } from "../hooks/useNotifications";
+import {
+  getSenderHomeActiveBookings,
+  getSenderHomeTrips,
+  getTravelerHomeTrips,
+  listProfilesByIds,
+} from "../lib/services";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
 import { ModeToggle } from "../components/ModeToggle";
@@ -46,22 +52,12 @@ export function HomePage() {
     try {
       if (mode === "sender") {
         // Fetch recent available trips
-        const { data: trips } = await supabase
-          .from("trips")
-          .select("*")
-          .eq("status", "active")
-          .neq("traveler_id", user.id)
-          .gte("departure_date", new Date().toISOString().split("T")[0])
-          .order("departure_date", { ascending: true })
-          .limit(5);
+        const { data: trips } = await getSenderHomeTrips(user.id);
 
         if (trips) {
           // Fetch traveler profiles
           const travelerIds = [...new Set(trips.map((t) => t.traveler_id))];
-          const { data: profiles } = await supabase
-            .from("profiles")
-            .select("*")
-            .in("id", travelerIds);
+          const { data: profiles } = await listProfilesByIds(travelerIds);
 
           const tripsWithTravelers = trips.map((trip) => ({
             ...trip,
@@ -72,24 +68,12 @@ export function HomePage() {
         }
 
         // Fetch my bookings as sender
-        const { data: bookings } = await supabase
-          .from("bookings")
-          .select("*")
-          .eq("sender_id", user.id)
-          .in("status", ["pending", "accepted"])
-          .order("created_at", { ascending: false })
-          .limit(3);
+        const { data: bookings } = await getSenderHomeActiveBookings(user.id);
 
         setMyBookings(bookings || []);
       } else {
         // Fetch my trips as traveler
-        const { data: trips } = await supabase
-          .from("trips")
-          .select("*")
-          .eq("traveler_id", user.id)
-          .eq("status", "active")
-          .order("departure_date", { ascending: true })
-          .limit(5);
+        const { data: trips } = await getTravelerHomeTrips(user.id);
 
         setMyTrips(trips || []);
       }

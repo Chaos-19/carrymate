@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
+import { sendPasswordResetEmail } from '../lib/services';
 import { friendlyAuthError } from '../lib/validation';
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
@@ -43,9 +43,10 @@ export function LoginPage() {
     setResetLoading(true);
     setError('');
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      });
+      const { error } = await sendPasswordResetEmail(
+        email,
+        `${window.location.origin}/auth/callback`,
+      );
       if (error) {
         setError(friendlyAuthError(error.message));
       } else {

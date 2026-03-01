@@ -9,7 +9,8 @@ import {
   CheckCircle,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { supabase, TripInsert } from "../lib/supabase";
+import { TripInsert } from "../lib/supabase";
+import { createTrip } from "../lib/services";
 import {
   validateAirportCode,
   validateFutureDate,
@@ -137,9 +138,7 @@ export function PostTripPage() {
         status: "active",
       };
 
-      const { error: insertError } = await supabase
-        .from("trips")
-        .insert(tripData);
+      const { error: insertError } = await createTrip(tripData);
 
       if (insertError) throw insertError;
 

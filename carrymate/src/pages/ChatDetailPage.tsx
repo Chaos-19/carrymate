@@ -3,7 +3,6 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Send, Plane, CheckCircle, X, Star, AlertTriangle } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import {
-  supabase,
   Booking,
   Profile,
   Trip,
@@ -11,6 +10,21 @@ import {
   MessageInsert,
   ReviewInsert,
 } from "../lib/supabase";
+import {
+  createReview,
+  getBookingById,
+  getMessagesForBooking,
+  getProfileById,
+  getReviewsForReviewee,
+  getTripById,
+  hasBookingReviewByUser,
+  markBookingMessagesRead,
+  markMessageReadById,
+  sendMessage as sendChatMessage,
+  subscribeToBookingMessages,
+  updateBookingStatusWithTimestamp,
+  updateProfileRating,
+} from "../lib/services";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -58,11 +72,9 @@ export function ChatDetailPage() {
 
     try {
       // Fetch booking
-      const { data: bookingData, error: bookingError } = await supabase
-        .from("bookings")
-        .select("*")
-        .eq("id", bookingId)
-        .maybeSingle();
+      const { data: bookingData, error: bookingError } = await getBookingById(
+        bookingId,
+      );
 
       if (bookingError || !bookingData) {
         setError("Booking not found");
@@ -83,11 +95,7 @@ export function ChatDetailPage() {
       setBooking(bookingData);
 
       // Fetch trip
-      const { data: tripData } = await supabase
-        .from("trips")
-        .select("*")
-        .eq("id", bookingData.trip_id)
-        .maybeSingle();
+      const { data: tripData } = await getTripById(bookingData.trip_id);
 
       setTrip(tripData);
 
@@ -97,38 +105,23 @@ export function ChatDetailPage() {
           ? bookingData.traveler_id
           : bookingData.sender_id;
 
-      const { data: userData } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", otherUserId)
-        .maybeSingle();
+      const { data: userData } = await getProfileById(otherUserId);
 
       setOtherUser(userData);
 
       // Fetch messages
-      const { data: messagesData } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("booking_id", bookingId)
-        .order("created_at", { ascending: true });
+      const { data: messagesData } = await getMessagesForBooking(bookingId, true);
 
       setMessages(messagesData || []);
 
       // Mark messages as read
-      await supabase
-        .from("messages")
-        .update({ is_read: true })
-        .eq("booking_id", bookingId)
-        .eq("receiver_id", user.id)
-        .eq("is_read", false);
+      await markBookingMessagesRead(bookingId, user.id);
 
       // Check if user has already reviewed
-      const { data: existingReview } = await supabase
-        .from("reviews")
-        .select("id")
-        .eq("booking_id", bookingId)
-        .eq("reviewer_id", user.id)
-        .maybeSingle();
+      const { data: existingReview } = await hasBookingReviewByUser(
+        bookingId,
+        user.id,
+      );
 
       setHasReviewed(!!existingReview);
     } catch (error) {
@@ -141,34 +134,14 @@ export function ChatDetailPage() {
   const setupRealtimeSubscription = () => {
     if (!bookingId) return () => {};
 
-    const subscription = supabase
-      .channel(`messages-${bookingId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `booking_id=eq.${bookingId}`,
-        },
-        (payload) => {
-          const newMsg = payload.new as Message;
-          setMessages((prev) => [...prev, newMsg]);
+    return subscribeToBookingMessages(bookingId, (newMsg) => {
+      setMessages((prev) => [...prev, newMsg]);
 
-          // Mark as read if received
-          if (newMsg.receiver_id === user?.id) {
-            supabase
-              .from("messages")
-              .update({ is_read: true })
-              .eq("id", newMsg.id);
-          }
-        },
-      )
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
+      // Mark as read if received
+      if (newMsg.receiver_id === user?.id) {
+        markMessageReadById(newMsg.id);
+      }
+    });
   };
 
   const scrollToBottom = () => {
@@ -187,7 +160,7 @@ export function ChatDetailPage() {
     };
 
     try {
-      const { error } = await supabase.from("messages").insert(messageData);
+      const { error } = await sendChatMessage(messageData);
       if (error) throw error;
       setNewMessage("");
     } catch (error) {
@@ -210,13 +183,10 @@ export function ChatDetailPage() {
     };
 
     try {
-      const { error } = await supabase
-        .from("bookings")
-        .update({
-          status: statusMap[action],
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", booking.id);
+      const { error } = await updateBookingStatusWithTimestamp(
+        booking.id,
+        statusMap[action],
+      );
 
       if (error) throw error;
 
@@ -230,7 +200,7 @@ export function ChatDetailPage() {
         cancel: "Booking cancelled",
       };
 
-      await supabase.from("messages").insert({
+      await sendChatMessage({
         booking_id: booking.id,
         sender_id: user!.id,
         receiver_id: otherUser!.id,
@@ -256,22 +226,16 @@ export function ChatDetailPage() {
         comment: reviewComment.trim() || null,
       };
 
-      const { error } = await supabase.from("reviews").insert(reviewData);
+      const { error } = await createReview(reviewData);
       if (error) throw error;
 
       // Update reviewee's rating
-      const { data: reviews } = await supabase
-        .from("reviews")
-        .select("rating")
-        .eq("reviewee_id", otherUser.id);
+      const { data: reviews } = await getReviewsForReviewee(otherUser.id);
 
       if (reviews && reviews.length > 0) {
         const avgRating =
           reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length;
-        await supabase
-          .from("profiles")
-          .update({ rating: avgRating, total_reviews: reviews.length })
-          .eq("id", otherUser.id);
+        await updateProfileRating(otherUser.id, avgRating, reviews.length);
       }
 
       setHasReviewed(true);

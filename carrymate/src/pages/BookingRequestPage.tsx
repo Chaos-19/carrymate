@@ -2,8 +2,16 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Package, DollarSign, Weight, CheckCircle, Plane } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { supabase, Trip, Profile, BookingInsert } from "../lib/supabase";
+import { Trip, Profile, BookingInsert } from "../lib/supabase";
 import { isTripExpired, validatePositiveNumber } from "../lib/validation";
+import {
+  createBooking,
+  findOpenBookingForTripBySender,
+  getProfileById,
+  getTripById,
+  getTripRemainingWeight,
+  sendMessage,
+} from "../lib/services";
 import { Header } from "../components/Header";
 import { GlassCard } from "../components/GlassCard";
 import { GradientButton } from "../components/GradientButton";
@@ -74,11 +82,7 @@ export function BookingRequestPage() {
     setLoading(true);
 
     try {
-      const { data: tripData } = await supabase
-        .from("trips")
-        .select("*")
-        .eq("id", tripId)
-        .maybeSingle();
+      const { data: tripData } = await getTripById(tripId);
 
       if (!tripData) {
         navigate("/search");
@@ -92,10 +96,8 @@ export function BookingRequestPage() {
 
       setTrip(tripData);
 
-      const { data: remainingFromDb, error: remainingError } = await supabase.rpc(
-        "get_trip_remaining_weight",
-        { p_trip_id: tripData.id },
-      );
+      const { data: remainingFromDb, error: remainingError } =
+        await getTripRemainingWeight(tripData.id);
       if (remainingError) {
         console.error("Error fetching remaining weight:", remainingError);
         setRemainingWeight(tripData.available_weight);
@@ -105,11 +107,7 @@ export function BookingRequestPage() {
         setRemainingWeight(tripData.available_weight);
       }
 
-      const { data: travelerData } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", tripData.traveler_id)
-        .maybeSingle();
+      const { data: travelerData } = await getProfileById(tripData.traveler_id);
 
       setTraveler(travelerData);
     } catch (err) {
@@ -173,13 +171,8 @@ export function BookingRequestPage() {
     setSubmitting(true);
 
     try {
-      const { data: existingBooking, error: existingBookingError } = await supabase
-        .from("bookings")
-        .select("id")
-        .eq("trip_id", trip.id)
-        .eq("sender_id", user.id)
-        .in("status", ["pending", "accepted"])
-        .maybeSingle();
+      const { data: existingBooking, error: existingBookingError } =
+        await findOpenBookingForTripBySender(trip.id, user.id);
 
       if (existingBookingError) throw existingBookingError;
       if (existingBooking) {
@@ -200,17 +193,15 @@ export function BookingRequestPage() {
         status: "pending",
       };
 
-      const { data: newBooking, error: bookingError } = await supabase
-        .from("bookings")
-        .insert(bookingData)
-        .select("id, trip_id, sender_id, traveler_id, weight_requested")
-        .single();
+      const { data: newBooking, error: bookingError } = await createBooking(
+        bookingData,
+      );
 
       if (bookingError) throw bookingError;
 
       // Send initial message
       if (newBooking) {
-        const { error: messageError } = await supabase.from("messages").insert({
+        const { error: messageError } = await sendMessage({
           booking_id: newBooking.id,
           sender_id: user.id,
           receiver_id: trip.traveler_id,

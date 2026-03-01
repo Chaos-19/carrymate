@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { Search, MapPin, X, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { supabase, Trip, Profile } from "../lib/supabase";
+import { Trip, Profile } from "../lib/supabase";
+import { listProfilesByIds, searchTrips } from "../lib/services";
 import { Header } from "../components/Header";
 import { Input } from "../components/Input";
 import { TripCard } from "../components/TripCard";
@@ -35,10 +36,6 @@ const emptyFilters: Filters = {
   minRating: "",
 };
 
-function sanitizeSearchValue(value: string) {
-  return value.trim().replace(/[,%()]/g, "");
-}
-
 export function SearchPage() {
   const { user } = useAuth();
   const [trips, setTrips] = useState<TripWithTraveler[]>([]);
@@ -60,88 +57,17 @@ export function SearchPage() {
       }
 
       try {
-        let eligibleTravelerIds: string[] | null = null;
-        if (filters.minRating) {
-          const minRating = parseFloat(filters.minRating);
-          if (!Number.isNaN(minRating)) {
-            const { data: ratedProfiles, error: ratedProfilesError } = await supabase
-              .from("profiles")
-              .select("id")
-              .gte("rating", minRating);
-            if (ratedProfilesError) throw ratedProfilesError;
-            eligibleTravelerIds = (ratedProfiles || []).map((p) => p.id);
-            if (eligibleTravelerIds.length === 0) {
-              setTotalCount(0);
-              if (replace) setTrips([]);
-              return;
-            }
-          }
-        }
-
-        let query = supabase
-          .from("trips")
-          .select("*", { count: "exact" })
-          .eq("status", "active")
-          .gte("departure_date", new Date().toISOString().split("T")[0])
-          .order("departure_date", { ascending: true });
-
-        if (user) {
-          query = query.neq("traveler_id", user.id);
-        }
-
-        if (filters.origin.trim()) {
-          query = query.ilike("origin_city", `%${sanitizeSearchValue(filters.origin)}%`);
-        }
-
-        if (filters.destination.trim()) {
-          query = query.ilike(
-            "destination_city",
-            `%${sanitizeSearchValue(filters.destination)}%`,
-          );
-        }
-
-        if (filters.dateFrom) {
-          query = query.gte("departure_date", filters.dateFrom);
-        }
-
-        if (filters.dateTo) {
-          query = query.lte("departure_date", filters.dateTo);
-        }
-
-        if (filters.minPrice) {
-          const minPrice = parseFloat(filters.minPrice);
-          if (!Number.isNaN(minPrice)) {
-            query = query.gte("price_per_kg", minPrice);
-          }
-        }
-
-        if (filters.maxPrice) {
-          const maxPrice = parseFloat(filters.maxPrice);
-          if (!Number.isNaN(maxPrice)) {
-            query = query.lte("price_per_kg", maxPrice);
-          }
-        }
-
-        if (eligibleTravelerIds && eligibleTravelerIds.length > 0) {
-          query = query.in("traveler_id", eligibleTravelerIds);
-        }
-
-        const normalizedQuery = sanitizeSearchValue(searchQuery);
-        if (normalizedQuery) {
-          query = query.or(
-            `origin_city.ilike.%${normalizedQuery}%,destination_city.ilike.%${normalizedQuery}%,origin_code.ilike.%${normalizedQuery}%,destination_code.ilike.%${normalizedQuery}%`,
-          );
-        }
-
-        const from = (targetPage - 1) * PAGE_SIZE;
-        const to = from + PAGE_SIZE - 1;
-        const { data: tripsData, count, error } = await query.range(from, to);
+        const { data: tripsData, count, error } = await searchTrips({
+          userId: user?.id,
+          page: targetPage,
+          pageSize: PAGE_SIZE,
+          searchQuery,
+          filters,
+        });
         if (error) throw error;
 
         const travelerIds = [...new Set((tripsData || []).map((trip) => trip.traveler_id))];
-        const { data: profiles } = travelerIds.length
-          ? await supabase.from("profiles").select("*").in("id", travelerIds)
-          : { data: [] as Profile[] };
+        const { data: profiles } = await listProfilesByIds(travelerIds);
 
         const nextTrips = (tripsData || []).map((trip) => ({
           ...trip,

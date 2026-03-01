@@ -10,9 +10,17 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { supabase, Trip, Booking, Profile } from "../lib/supabase";
+import { Trip, Booking, Profile } from "../lib/supabase";
 import { Header } from "../components/Header";
 import { isTripExpired } from "../lib/validation";
+import {
+  getBookingsForTripIds,
+  getTripsByTraveler,
+  listProfileSummariesByIds,
+  sendMessage,
+  updateTripStatus,
+  updateBookingStatusForTraveler,
+} from "../lib/services";
 import { GlassCard } from '../components/GlassCard';
 import { GradientButton } from '../components/GradientButton';
 import { TripCard } from '../components/TripCard';
@@ -50,21 +58,15 @@ export function MyTripsPage() {
     setLoading(true);
 
     try {
-      const { data: tripsData, error } = await supabase
-        .from("trips")
-        .select("*")
-        .eq("traveler_id", user.id)
-        .order("departure_date", { ascending: false });
+      const { data: tripsData, error } = await getTripsByTraveler(user.id);
 
       if (error) throw error;
 
       if (tripsData && tripsData.length > 0) {
         const tripIds = tripsData.map((trip) => trip.id);
-        const { data: bookings, error: bookingsError } = await supabase
-          .from("bookings")
-          .select("*")
-          .in("trip_id", tripIds)
-          .order("created_at", { ascending: false });
+        const { data: bookings, error: bookingsError } = await getBookingsForTripIds(
+          tripIds,
+        );
 
         if (bookingsError) throw bookingsError;
 
@@ -74,10 +76,7 @@ export function MyTripsPage() {
 
         const { data: senders, error: sendersError } =
           senderIds.length > 0
-            ? await supabase
-                .from("profiles")
-                .select("id, full_name, avatar_url, is_verified")
-                .in("id", senderIds)
+            ? await listProfileSummariesByIds(senderIds)
             : { data: [], error: null };
 
         if (sendersError) throw sendersError;
@@ -155,10 +154,7 @@ export function MyTripsPage() {
     if (!confirm('Are you sure you want to cancel this trip?')) return;
 
     try {
-      const { error } = await supabase
-        .from('trips')
-        .update({ status: 'cancelled' })
-        .eq('id', tripId);
+      const { error } = await updateTripStatus(tripId, 'cancelled');
 
       if (error) throw error;
       // Booking cancellations + notifications are handled server-side by DB triggers.
@@ -179,18 +175,15 @@ export function MyTripsPage() {
   ) => {
     setActionLoadingBookingId(booking.id);
     try {
-      const { error } = await supabase
-        .from("bookings")
-        .update({
-          status: nextStatus,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", booking.id)
-        .eq("traveler_id", user?.id || "");
+      const { error } = await updateBookingStatusForTraveler(
+        booking.id,
+        user?.id || "",
+        nextStatus,
+      );
 
       if (error) throw error;
 
-      await supabase.from("messages").insert({
+      await sendMessage({
         booking_id: booking.id,
         sender_id: booking.traveler_id,
         receiver_id: booking.sender_id,
