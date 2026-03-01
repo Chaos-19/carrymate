@@ -334,7 +334,7 @@ export function ChatDetailPage() {
           <div className="flex items-center gap-2">
             <Plane className="w-4 h-4 text-accent-teal" />
             <span className="text-sm font-medium text-text-primary">
-              {trip.origin_code} → {trip.destination_code}
+              {trip.origin_code} {" -> "} {trip.destination_code}
             </span>
             <span className="text-xs text-text-secondary">
               {new Date(trip.departure_date).toLocaleDateString("en-US", {
@@ -518,3 +518,5 @@ export function ChatDetailPage() {
     </div>
   );
 }
+
+

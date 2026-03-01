@@ -1,4 +1,4 @@
-import { TextareaHTMLAttributes, forwardRef } from 'react';
+import { TextareaHTMLAttributes, forwardRef, useId } from 'react';
 
 interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
@@ -7,13 +7,19 @@ interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
 
 export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
   ({ label, error, className = '', ...props }, ref) => {
+    const generatedId = useId();
+    const textAreaId = props.id || generatedId;
+
     return (
       <div className="space-y-1">
         {label && (
-          <label className="text-sm font-medium text-text-secondary">{label}</label>
+          <label htmlFor={textAreaId} className="text-sm font-medium text-text-secondary">
+            {label}
+          </label>
         )}
         <textarea
           ref={ref}
+          id={textAreaId}
           className={`input-glass w-full min-h-[100px] resize-none ${
             error ? 'border-accent-error' : ''
           } ${className}`}

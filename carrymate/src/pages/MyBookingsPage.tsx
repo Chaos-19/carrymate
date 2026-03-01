@@ -10,16 +10,8 @@ import { Avatar } from '../components/Avatar';
 import { StatusBadge } from '../components/StatusBadge';
 import { LoadingSpinner } from '../components/LoadingScreen';
 import { EmptyState } from '../components/EmptyState';
-import { ReactNode } from 'react';
 
 interface BookingWithDetails extends Booking {
-  id: string;
-  status: string;
-  traveler_id(arg0: string, traveler_id: any): unknown;
-  sender_id: any;
-  weight_requested: ReactNode;
-  total_price: ReactNode;
-  item_description: any;
   trip: Trip;
   traveler: Profile;
 }
@@ -32,6 +24,7 @@ export function MyBookingsPage() {
   const [filter, setFilter] = useState<'all' | 'pending' | 'accepted' | 'completed'>('all');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [toastTimer, setToastTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -102,6 +95,7 @@ export function MyBookingsPage() {
   };
 
   const handleCancel = async (bookingId: string) => {
+    setCancellingId(bookingId);
     try {
       const booking = bookings.find(b => b.id === bookingId);
       if (!booking || booking.status !== 'pending') {
@@ -147,6 +141,8 @@ export function MyBookingsPage() {
     } catch (error) {
       console.error('Error cancelling booking:', error);
       showToast('Could not cancel the request. Please try again.', 'error');
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -193,7 +189,7 @@ export function MyBookingsPage() {
                   <div className="flex items-center gap-2">
                     <Plane className="w-4 h-4 text-accent-teal" />
                     <span className="font-medium text-text-primary">
-                      {booking.trip.origin_code} → {booking.trip.destination_code}
+                      {booking.trip.origin_code} {" -> "} {booking.trip.destination_code}
                     </span>
                   </div>
                   <StatusBadge type={booking.status as any} size="sm" />
@@ -254,9 +250,11 @@ export function MyBookingsPage() {
                   {booking.status === 'pending' && (
                     <button
                       onClick={() => handleCancel(booking.id)}
-                      className="px-4 py-2 rounded-md bg-red-500/20 text-red-400 text-sm font-medium hover:bg-red-500/30 transition-colors"
+                      disabled={cancellingId === booking.id}
+                      aria-label={`Cancel booking ${booking.id}`}
+                      className="px-4 py-2 rounded-md bg-red-500/20 text-red-400 text-sm font-medium hover:bg-red-500/30 transition-colors disabled:opacity-50"
                     >
-                      Cancel
+                      {cancellingId === booking.id ? 'Cancelling...' : 'Cancel'}
                     </button>
                   )}
                 </div>
@@ -299,3 +297,5 @@ export function MyBookingsPage() {
     </div>
   );
 }
+
+

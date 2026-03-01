@@ -32,6 +32,7 @@ export function TripDetailsPage() {
   const [reviews, setReviews] = useState<(Review & { reviewer?: Profile })[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasExistingBooking, setHasExistingBooking] = useState(false);
+  const [remainingWeight, setRemainingWeight] = useState<number | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -58,6 +59,19 @@ export function TripDetailsPage() {
       }
 
       setTrip(tripData);
+
+      const { data: remainingFromDb, error: remainingError } = await supabase.rpc(
+        'get_trip_remaining_weight',
+        { p_trip_id: tripData.id },
+      );
+      if (remainingError) {
+        console.error('Error fetching remaining weight:', remainingError);
+        setRemainingWeight(tripData.available_weight);
+      } else if (typeof remainingFromDb === 'number') {
+        setRemainingWeight(remainingFromDb);
+      } else {
+        setRemainingWeight(tripData.available_weight);
+      }
 
       // Fetch traveler profile
       const { data: travelerData } = await supabase
@@ -211,9 +225,14 @@ export function TripDetailsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-text-secondary">
                 <Weight className="w-4 h-4" />
-                <span>Available Space</span>
+                <span>Remaining Space</span>
               </div>
-              <span className="font-medium text-text-primary">{trip.available_weight} kg</span>
+              <div className="text-right">
+                <p className="font-medium text-text-primary">
+                  {remainingWeight ?? trip.available_weight} kg
+                </p>
+                <p className="text-xs text-text-tertiary">of {trip.available_weight} kg total</p>
+              </div>
             </div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-text-secondary">
@@ -311,6 +330,10 @@ export function TripDetailsPage() {
             ) : hasExistingBooking ? (
               <GradientButton variant="secondary" fullWidth disabled>
                 Request Already Sent
+              </GradientButton>
+            ) : remainingWeight !== null && remainingWeight <= 0 ? (
+              <GradientButton variant="secondary" fullWidth disabled>
+                No Capacity Left
               </GradientButton>
             ) : (
               <GradientButton

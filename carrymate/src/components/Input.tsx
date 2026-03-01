@@ -1,4 +1,4 @@
-import { InputHTMLAttributes, forwardRef } from 'react';
+import { InputHTMLAttributes, forwardRef, useId } from 'react';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -8,10 +8,15 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, icon, className = '', ...props }, ref) => {
+    const generatedId = useId();
+    const inputId = props.id || generatedId;
+
     return (
       <div className="space-y-1">
         {label && (
-          <label className="text-sm font-medium text-text-secondary">{label}</label>
+          <label htmlFor={inputId} className="text-sm font-medium text-text-secondary">
+            {label}
+          </label>
         )}
         <div className="relative">
           {icon && (
@@ -21,6 +26,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           )}
           <input
             ref={ref}
+            id={inputId}
             className={`input-glass w-full ${icon ? 'pl-10' : ''} ${
               error ? 'border-accent-error' : ''
             } ${className}`}

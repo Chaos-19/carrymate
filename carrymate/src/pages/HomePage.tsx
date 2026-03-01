@@ -20,10 +20,8 @@ import { StatusBadge } from "../components/StatusBadge";
 import { TripCard } from "../components/TripCard";
 import { LoadingSpinner } from "../components/LoadingScreen";
 import { EmptyState } from "../components/EmptyState";
-import { Key } from "react";
 
 interface TripWithTraveler extends Trip {
-  [x: string]: Key;
   traveler?: Profile | null;
 }
 

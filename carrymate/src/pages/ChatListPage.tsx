@@ -25,10 +25,14 @@ export function ChatListPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (user) {
-      fetchChats();
-      setupRealtimeSubscription();
+    if (!user) {
+      setChats([]);
+      return;
     }
+
+    fetchChats();
+    const cleanup = setupRealtimeSubscription();
+    return cleanup;
   }, [user]);
 
   const fetchChats = async () => {
@@ -36,12 +40,10 @@ export function ChatListPage() {
     setLoading(true);
 
     try {
-      // Get all bookings where user is sender or traveler with accepted status
       const { data: bookings, error: bookingsError } = await supabase
         .from('bookings')
         .select('*')
         .or(`sender_id.eq.${user.id},traveler_id.eq.${user.id}`)
-        .in('status', ['accepted', 'pending', 'completed'])
         .order('updated_at', { ascending: false });
 
       if (bookingsError) throw bookingsError;
@@ -51,61 +53,69 @@ export function ChatListPage() {
         return;
       }
 
-      // Get trip IDs and other user IDs
-      const tripIds = [...new Set(bookings.map(b => b.trip_id))];
-      const otherUserIds = [...new Set(bookings.map(b => 
-        b.sender_id === user.id ? b.traveler_id : b.sender_id
-      ))];
+      const bookingIds = bookings.map((b) => b.id);
+      const tripIds = [...new Set(bookings.map((b) => b.trip_id))];
+      const otherUserIds = [
+        ...new Set(
+          bookings.map((b) => (b.sender_id === user.id ? b.traveler_id : b.sender_id)),
+        ),
+      ];
 
-      // Fetch trips
-      const { data: trips } = await supabase
-        .from('trips')
-        .select('*')
-        .in('id', tripIds);
+      const [
+        { data: trips },
+        { data: profiles },
+        { data: messages },
+        { data: unreadMessages },
+      ] = await Promise.all([
+        supabase.from('trips').select('*').in('id', tripIds),
+        supabase.from('profiles').select('*').in('id', otherUserIds),
+        supabase
+          .from('messages')
+          .select('*')
+          .in('booking_id', bookingIds)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('messages')
+          .select('booking_id')
+          .in('booking_id', bookingIds)
+          .eq('receiver_id', user.id)
+          .eq('is_read', false),
+      ]);
 
-      // Fetch other users
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('id', otherUserIds);
+      const latestMessageByBooking = new Map<string, Message>();
+      (messages || []).forEach((message) => {
+        if (!latestMessageByBooking.has(message.booking_id)) {
+          latestMessageByBooking.set(message.booking_id, message);
+        }
+      });
 
-      // Fetch last messages for each booking
-      const chatItems: ChatItem[] = await Promise.all(
-        bookings.map(async (booking) => {
-          const { data: messages } = await supabase
-            .from('messages')
-            .select('*')
-            .eq('booking_id', booking.id)
-            .order('created_at', { ascending: false })
-            .limit(1);
+      const unreadByBooking = new Map<string, number>();
+      (unreadMessages || []).forEach((message) => {
+        unreadByBooking.set(
+          message.booking_id,
+          (unreadByBooking.get(message.booking_id) || 0) + 1,
+        );
+      });
 
-          const { count: unreadCount } = await supabase
-            .from('messages')
-            .select('*', { count: 'exact', head: true })
-            .eq('booking_id', booking.id)
-            .eq('receiver_id', user.id)
-            .eq('is_read', false);
+      const chatItems: ChatItem[] = bookings.map((booking) => {
+        const otherUserId =
+          booking.sender_id === user.id ? booking.traveler_id : booking.sender_id;
+        return {
+          booking,
+          trip: trips?.find((t) => t.id === booking.trip_id)!,
+          otherUser: profiles?.find((p) => p.id === otherUserId)!,
+          lastMessage: latestMessageByBooking.get(booking.id),
+          unreadCount: unreadByBooking.get(booking.id) || 0,
+        };
+      });
 
-          const otherUserId = booking.sender_id === user.id ? booking.traveler_id : booking.sender_id;
-
-          return {
-            booking,
-            trip: trips?.find(t => t.id === booking.trip_id)!,
-            otherUser: profiles?.find(p => p.id === otherUserId)!,
-            lastMessage: messages?.[0],
-            unreadCount: unreadCount || 0,
-          };
-        })
-      );
-
-      // Sort by last message time or booking creation
       chatItems.sort((a, b) => {
         const timeA = a.lastMessage?.created_at || a.booking.created_at;
         const timeB = b.lastMessage?.created_at || b.booking.created_at;
         return new Date(timeB!).getTime() - new Date(timeA!).getTime();
       });
 
-      setChats(chatItems.filter(c => c.trip && c.otherUser));
+      setChats(chatItems.filter((c) => c.trip && c.otherUser));
     } catch (error) {
       console.error('Error fetching chats:', error);
     } finally {
@@ -114,7 +124,7 @@ export function ChatListPage() {
   };
 
   const setupRealtimeSubscription = () => {
-    if (!user) return;
+    if (!user) return () => {};
 
     const subscription = supabase
       .channel('messages')
@@ -127,7 +137,7 @@ export function ChatListPage() {
         },
         () => {
           fetchChats();
-        }
+        },
       )
       .subscribe();
 
@@ -139,16 +149,24 @@ export function ChatListPage() {
   const formatTime = (date: string) => {
     const now = new Date();
     const messageDate = new Date(date);
-    const diffDays = Math.floor((now.getTime() - messageDate.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.floor(
+      (now.getTime() - messageDate.getTime()) / (1000 * 60 * 60 * 24),
+    );
 
     if (diffDays === 0) {
-      return messageDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      return messageDate.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
     } else if (diffDays === 1) {
       return 'Yesterday';
     } else if (diffDays < 7) {
       return messageDate.toLocaleDateString('en-US', { weekday: 'short' });
     } else {
-      return messageDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return messageDate.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      });
     }
   };
 
@@ -196,7 +214,7 @@ export function ChatListPage() {
                     </p>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-text-tertiary">
-                        {chat.trip.origin_code} → {chat.trip.destination_code}
+                        {chat.trip.origin_code} {" -> "} {chat.trip.destination_code}
                       </span>
                       <StatusBadge type={chat.booking.status as any} size="sm" />
                     </div>
@@ -216,3 +234,5 @@ export function ChatListPage() {
     </div>
   );
 }
+
+

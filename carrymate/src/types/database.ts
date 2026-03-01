@@ -250,7 +250,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_trip_remaining_weight: {
+        Args: {
+          p_trip_id: string
+        }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never

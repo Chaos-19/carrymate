@@ -24,6 +24,7 @@ export function Header({
         {showBack && (
           <button
             onClick={() => navigate(-1)}
+            aria-label="Go back"
             className="w-10 h-10 rounded-full bg-background-glass flex items-center justify-center hover:bg-background-glass-heavy transition-colors"
           >
             <ArrowLeft className="w-5 h-5 text-text-primary" />
@@ -36,7 +37,10 @@ export function Header({
 
       <div className="flex items-center gap-2">
         {showNotifications && (
-          <button className="w-10 h-10 rounded-full bg-background-glass flex items-center justify-center hover:bg-background-glass-heavy transition-colors relative">
+          <button
+            aria-label="Notifications"
+            className="w-10 h-10 rounded-full bg-background-glass flex items-center justify-center hover:bg-background-glass-heavy transition-colors relative"
+          >
             <Bell className="w-5 h-5 text-text-secondary" />
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-accent-error" />
           </button>
@@ -44,6 +48,7 @@ export function Header({
         {showSettings && (
           <button
             onClick={() => navigate("/profile")}
+            aria-label="Open profile settings"
             className="w-10 h-10 rounded-full bg-background-glass flex items-center justify-center hover:bg-background-glass-heavy transition-colors"
           >
             <Settings className="w-5 h-5 text-text-secondary" />

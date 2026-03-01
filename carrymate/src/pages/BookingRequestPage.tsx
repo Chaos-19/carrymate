@@ -92,19 +92,18 @@ export function BookingRequestPage() {
 
       setTrip(tripData);
 
-      const { data: bookingWeights } = await supabase
-        .from("bookings")
-        .select("weight_requested")
-        .eq("trip_id", tripData.id)
-        .in("status", ["pending", "accepted"]);
-
-      const totalRequested = (bookingWeights || []).reduce(
-        (sum, booking) => sum + (booking.weight_requested || 0),
-        0,
+      const { data: remainingFromDb, error: remainingError } = await supabase.rpc(
+        "get_trip_remaining_weight",
+        { p_trip_id: tripData.id },
       );
-
-      const remaining = Math.max(tripData.available_weight - totalRequested, 0);
-      setRemainingWeight(remaining);
+      if (remainingError) {
+        console.error("Error fetching remaining weight:", remainingError);
+        setRemainingWeight(tripData.available_weight);
+      } else if (typeof remainingFromDb === "number") {
+        setRemainingWeight(remainingFromDb);
+      } else {
+        setRemainingWeight(tripData.available_weight);
+      }
 
       const { data: travelerData } = await supabase
         .from("profiles")
@@ -146,9 +145,16 @@ export function BookingRequestPage() {
       return;
     }
 
-    const weightErr = validatePositiveNumber(formData.weight, 'Weight', {
+    const maxWeight = remainingWeight ?? trip.available_weight;
+    if (maxWeight <= 0) {
+      const message = "No remaining weight is available for this trip";
+      setError(message);
+      showToast(message, "error");
+      return;
+    }
+    const weightErr = validatePositiveNumber(formData.weight, "Weight", {
       min: 0.5,
-      max: trip.available_weight,
+      max: maxWeight,
       maxDecimals: 1,
     });
     if (weightErr) {
@@ -157,13 +163,6 @@ export function BookingRequestPage() {
       return;
     }
     const weight = parseFloat(formData.weight);
-    const maxWeight = remainingWeight ?? trip.available_weight;
-    if (maxWeight <= 0) {
-      const message = "No remaining weight is available for this trip";
-      setError(message);
-      showToast(message, "error");
-      return;
-    }
     if (weight > maxWeight) {
       const message = `Maximum available weight is ${maxWeight}kg`;
       setError(message);
@@ -230,9 +229,9 @@ export function BookingRequestPage() {
       setSuccess(true);
     } catch (err: any) {
       console.error("Error creating booking:", err);
-      const message =
-        err?.message === "Requested weight exceeds remaining capacity." &&
-        err?.details
+      const message = err?.code === "23505"
+        ? "You already have an open booking request for this trip"
+        : err?.message === "Requested weight exceeds remaining capacity." && err?.details
           ? err.details
           : err?.message || "Failed to send request";
       setError(message);
@@ -339,10 +338,14 @@ export function BookingRequestPage() {
               label="Weight (kg)"
               placeholder="Enter package weight"
               value={formData.weight}
+              min="0.5"
+              step="0.1"
+              max={(remainingWeight ?? trip.available_weight).toString()}
               onChange={(e) =>
                 setFormData({ ...formData, weight: e.target.value })
               }
               icon={<Weight className="w-5 h-5 bg-white" />}
+              error={error.toLowerCase().includes("weight") ? error : undefined}
               required
             />
             <TextArea
@@ -383,7 +386,18 @@ export function BookingRequestPage() {
           </div>
         </GlassCard>
 
-        <GradientButton type="submit" fullWidth loading={submitting}>
+        {error && (
+          <div className="p-3 rounded-md bg-red-500/20 border border-red-500/30">
+            <p className="text-sm text-red-300">{error}</p>
+          </div>
+        )}
+
+        <GradientButton
+          type="submit"
+          fullWidth
+          loading={submitting}
+          disabled={(remainingWeight ?? trip.available_weight) <= 0}
+        >
           Send Booking Request
         </GradientButton>
 
@@ -394,7 +408,7 @@ export function BookingRequestPage() {
       </form>
 
       {toast && (
-        <div className="fixed left-0 right-0 bottom-24 px-4 z-50">
+        <div className="fixed left-0 right-0 bottom-24 px-4 z-50" aria-live="polite">
           <div
             className={`max-w-md mx-auto px-4 py-3 rounded-lg shadow-lg border ${
               toast.type === "success"

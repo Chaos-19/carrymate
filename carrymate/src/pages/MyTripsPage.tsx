@@ -41,6 +41,9 @@ export function MyTripsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "active" | "expired" | "completed">("all");
   const [expandedTripId, setExpandedTripId] = useState<string | null>(null);
+  const [actionLoadingBookingId, setActionLoadingBookingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [toastTimer, setToastTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchTrips = useCallback(async () => {
     if (!user) return;
@@ -131,6 +134,23 @@ export function MyTripsPage() {
     }
   }, [user, fetchTrips]);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+      }
+    };
+  }, [toastTimer]);
+
+  const showToast = (message: string, type: "success" | "error") => {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+    }
+    setToast({ message, type });
+    const timer = setTimeout(() => setToast(null), 3000);
+    setToastTimer(timer);
+  };
+
   const handleCancel = async (tripId: string) => {
     if (!confirm('Are you sure you want to cancel this trip?')) return;
 
@@ -150,6 +170,57 @@ export function MyTripsPage() {
       );
     } catch (error) {
       console.error('Error cancelling trip:', error);
+    }
+  };
+
+  const handleBookingDecision = async (
+    booking: BookingWithSender,
+    nextStatus: "accepted" | "rejected",
+  ) => {
+    setActionLoadingBookingId(booking.id);
+    try {
+      const { error } = await supabase
+        .from("bookings")
+        .update({
+          status: nextStatus,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", booking.id)
+        .eq("traveler_id", user?.id || "");
+
+      if (error) throw error;
+
+      await supabase.from("messages").insert({
+        booking_id: booking.id,
+        sender_id: booking.traveler_id,
+        receiver_id: booking.sender_id,
+        content:
+          nextStatus === "accepted"
+            ? "[System] Booking request accepted"
+            : "[System] Booking request declined",
+      });
+
+      setTrips((prev) =>
+        prev.map((trip) =>
+          trip.id !== booking.trip_id
+            ? trip
+            : {
+                ...trip,
+                bookings: trip.bookings.map((b) =>
+                  b.id === booking.id ? { ...b, status: nextStatus } : b,
+                ),
+              },
+        ),
+      );
+      showToast(
+        nextStatus === "accepted" ? "Request accepted." : "Request declined.",
+        "success",
+      );
+    } catch (error) {
+      console.error("Error updating booking decision:", error);
+      showToast("Could not update request status. Please try again.", "error");
+    } finally {
+      setActionLoadingBookingId(null);
     }
   };
 
@@ -209,35 +280,53 @@ export function MyTripsPage() {
           {heading} ({bookings.length})
         </p>
         {bookings.map((booking) => (
-          <div
-            key={booking.id}
-            className="flex items-center justify-between rounded-lg bg-background-glass px-3 py-2"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Avatar
-                src={booking.sender?.avatar_url || null}
-                name={getRequesterName(booking)}
-                size="sm"
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-text-primary truncate">
-                  {getRequesterName(booking)}
-                </p>
-                <p className="text-xs text-text-secondary">
-                  {booking.weight_requested}kg - {formatBookingDate(booking.created_at)}
-                </p>
+          <div key={booking.id} className="rounded-lg bg-background-glass px-3 py-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Avatar
+                  src={booking.sender?.avatar_url || null}
+                  name={getRequesterName(booking)}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-text-primary truncate">
+                    {getRequesterName(booking)}
+                  </p>
+                  <p className="text-xs text-text-secondary">
+                    {booking.weight_requested}kg - {formatBookingDate(booking.created_at)}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge type={booking.status as any} size="sm" />
+                <button
+                  onClick={() => navigate(`/chat/${booking.id}`)}
+                  className="w-9 h-9 rounded-md bg-accent-purple/20 flex items-center justify-center hover:bg-accent-purple/30 transition-colors"
+                  title="Open chat"
+                  aria-label={`Open chat with ${getRequesterName(booking)}`}
+                >
+                  <MessageCircle className="w-4 h-4 text-accent-purple-light" />
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <StatusBadge type={booking.status as any} size="sm" />
-              <button
-                onClick={() => navigate(`/chat/${booking.id}`)}
-                className="w-9 h-9 rounded-md bg-accent-purple/20 flex items-center justify-center hover:bg-accent-purple/30 transition-colors"
-                title="Open chat"
-              >
-                <MessageCircle className="w-4 h-4 text-accent-purple-light" />
-              </button>
-            </div>
+            {status === "pending" && (
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={() => handleBookingDecision(booking, "rejected")}
+                  disabled={actionLoadingBookingId === booking.id}
+                  className="flex-1 px-3 py-1.5 rounded-md bg-red-500/20 text-red-300 text-xs font-medium hover:bg-red-500/30 disabled:opacity-50"
+                >
+                  Decline
+                </button>
+                <button
+                  onClick={() => handleBookingDecision(booking, "accepted")}
+                  disabled={actionLoadingBookingId === booking.id}
+                  className="flex-1 px-3 py-1.5 rounded-md bg-accent-teal/20 text-accent-teal-light text-xs font-medium hover:bg-accent-teal/30 disabled:opacity-50"
+                >
+                  Accept
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -373,6 +462,19 @@ export function MyTripsPage() {
           />
         )}
       </div>
+      {toast && (
+        <div className="fixed left-0 right-0 bottom-24 px-4 z-50" aria-live="polite">
+          <div
+            className={`max-w-md mx-auto px-4 py-3 rounded-lg shadow-lg border ${
+              toast.type === "success"
+                ? "bg-accent-teal/20 border-accent-teal/30 text-accent-teal-light"
+                : "bg-red-500/20 border-red-500/30 text-red-300"
+            }`}
+          >
+            <p className="text-sm font-medium">{toast.message}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
